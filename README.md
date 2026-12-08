@@ -4,12 +4,28 @@ Game settings as a validated document: declare each setting once, scope it to a 
 
 GameSpice addon, MIT, built with Claude Code. `examples/settings_selftest.tscn` is the headless test. Every game in [Zee's Games](https://zeesgames.com) keeps its settings through this addon on live servers. Bug reports go to the [issue tracker](https://github.com/gamespice-platform/settings/issues).
 
-## Install
+## What it does
+
+| Feature | State |
+| --- | --- |
+| Declare each setting once; settings screen, console and migration read it | Works |
+| Scopes: `DEVICE`, `ACCOUNT`, `SERVER_CLAMPED` | Works |
+| Server may cap clamped settings (field of view, view models, third person) | Works |
+| Debounced, atomic writes; web builds flush the IndexedDB mirror | Works |
+| File store and memory store | Works |
+| Account store | You write an HTTP client for your own back end |
+
+## Install / Getting started
 
 1. Get [Godot 4.7](https://godotengine.org/download).
 2. Either use [GameSpice Bootstrap](https://github.com/gamespice-platform/bootstrap), which clones every project and links the addons, or copy `addons/gs_settings/` and [GameSpice Core](https://github.com/gamespice-platform/core)'s `addons/gs_core/` into your project and enable gs-settings in *Project > Project Settings > Plugins*.
 
 GameSpice Core and [GameSpice Save](https://github.com/gamespice-platform/save) (copy its `addons/gs_save/` beside `gs_core`) are the dependencies.
+
+```bash
+git clone https://github.com/gamespice-platform/settings
+cp -r settings/addons/gs_settings your-project/addons/   # then enable the plugin; copy gs_core too
+```
 
 ## Use
 
@@ -76,6 +92,10 @@ settings.chosen_value(&"fov")   # 110, what the screen shows
 ## Testing
 
 Import the project once, then run the self-test scene in `examples/` headless with Godot. Design notes: [docs/design.md](docs/design.md).
+
+## Documentation
+
+- [`docs/history.md`](docs/history.md): History.
 
 ## Used by
 
