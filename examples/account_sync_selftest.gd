@@ -6,7 +6,7 @@ extends Node
 const AccountSync := preload("res://addons/gs_settings/runtime/gs_settings_account_sync.gd")
 const Synced := preload("res://addons/gs_settings/runtime/gs_settings_synced.gd")
 const SECTIONS := 7
-const CHECKS := 39
+const CHECKS := 41
 
 var _passed := 0
 var _failed := 0
