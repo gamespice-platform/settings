@@ -75,6 +75,7 @@ func _safe(s: String) -> String:
 
 
 func load_document(app_namespace: StringName, profile: StringName) -> GSResult:
+	unreadable = false
 	var path := _path(app_namespace, profile)
 	if not FileAccess.file_exists(path):
 		# A first run is not a failure. A store that says otherwise makes every caller
@@ -86,6 +87,7 @@ func load_document(app_namespace: StringName, profile: StringName) -> GSResult:
 		# A corrupt settings file must not stop a game booting. It is renamed rather than
 		# deleted, because the one thing worse than losing a settings file is losing it
 		# and being unable to show anybody what was in it.
+		unreadable = true
 		_last_error = res.error.message
 		var salvage := path + ".broken"
 		files().set_aside(_key(app_namespace, profile))
@@ -98,6 +100,7 @@ func load_document(app_namespace: StringName, profile: StringName) -> GSResult:
 
 	var doc: Variant = res.value
 	if not (doc is Dictionary):
+		unreadable = true
 		return GSResult.success({})
 	return GSResult.success(doc)
 

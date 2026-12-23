@@ -17,6 +17,11 @@ extends RefCounted
 ## [code]namespace[/code] is a reserved word in GDScript — and the error it produces is
 ## "Expected parameter name", which points at the punctuation rather than at the word.
 
+## True when the last [method load_document] found a document it could not read. The load still succeeds, empty,
+## so a corrupt file never stops a game booting; a caller for whom that is not "nothing saved" asks here.
+var unreadable: bool = false
+
+
 ## Reads a document. A missing one is an empty dictionary and a success, not a failure.
 ##
 ## [b]That distinction is the whole interface.[/b] "Nobody has ever saved settings here"

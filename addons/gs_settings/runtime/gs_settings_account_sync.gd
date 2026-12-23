@@ -314,7 +314,7 @@ func _note_owner(account: String) -> void:
 		_since = int(marker.get("since", 0))
 		return
 	# A marker that cannot be read may name somebody else, so it is not a first sign-in.
-	if not res.ok or marker.has("owner"):
+	if not res.ok or marker_store.unreadable or marker.has("owner"):
 		_since = _now_ms()
 	if marker_store.writable():
 		marker_store.save_document(

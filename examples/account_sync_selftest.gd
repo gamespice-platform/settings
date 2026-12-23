@@ -312,6 +312,29 @@ func _test_failures() -> void:
 	await _sign_in(other, "bob")
 	_check(other.auth.puts == 0, "with an unreadable owner marker, old choices are not given to whoever signs in")
 	_retire(other)
+	await _test_corrupt_marker()
+
+
+## The file store sets a corrupt file aside and answers empty, which is not "nobody has signed in here".
+func _test_corrupt_marker() -> void:
+	for text: String in ["{ not json", "[1, 2]"]:
+		var m := _machine(Site.new(), 1000)
+		m.manager.set_value(&"sensitivity", 4.0)
+		m.manager.flush()
+		var store := GSSettingsStoreFile.new("user://account_sync_marker_%d" % Time.get_ticks_usec())
+		var _made := DirAccess.make_dir_recursive_absolute(store.directory)
+		var path := store._path(m.sync.MARKER_NAMESPACE, m.sync.MARKER_PROFILE)
+		var file := FileAccess.open(path, FileAccess.WRITE)
+		file.store_string(text)
+		file.close()
+		m.sync.marker_store = store
+		m.now = 2000
+		await _sign_in(m, "bob")
+		_check(m.auth.puts == 0, "a corrupt owner marker (%s) is not a first sign-in" % text)
+		_retire(m)
+		for left: String in DirAccess.get_files_at(store.directory):
+			var _gone := DirAccess.remove_absolute(store.directory.path_join(left))
+		var _dir := DirAccess.remove_absolute(store.directory)
 
 
 func _test_switch_in_flight() -> void:
