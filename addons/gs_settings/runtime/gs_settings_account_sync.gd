@@ -185,7 +185,11 @@ func _sync_once() -> void:
 		_failed(got)
 		return
 	var answer: Dictionary = got.value if got.value is Dictionary else {}
-	_remote = answer["document"] if answer.get("document") is Dictionary else {}
+	if not answer.get("document") is Dictionary:
+		# Not an empty account: writing now would replace a document that was never read.
+		_failed(GSResult.fail(GSError.CODE_PARSE, "The site sent no account document."))
+		return
+	_remote = answer["document"]
 	_pulled_for = account
 	for provider in _live_providers():
 		_adopt(provider)
@@ -309,7 +313,8 @@ func _note_owner(account: String) -> void:
 	if str(marker.get("owner", "")) == owner_id:
 		_since = int(marker.get("since", 0))
 		return
-	if marker.has("owner"):
+	# A marker that cannot be read may name somebody else, so it is not a first sign-in.
+	if not res.ok or marker.has("owner"):
 		_since = _now_ms()
 	if marker_store.writable():
 		marker_store.save_document(

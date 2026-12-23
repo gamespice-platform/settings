@@ -6,7 +6,7 @@ extends Node
 const AccountSync := preload("res://addons/gs_settings/runtime/gs_settings_account_sync.gd")
 const Synced := preload("res://addons/gs_settings/runtime/gs_settings_synced.gd")
 const SECTIONS := 7
-const CHECKS := 35
+const CHECKS := 39
 
 var _passed := 0
 var _failed := 0
@@ -18,6 +18,7 @@ class Site:
 	extends RefCounted
 	var documents := {}
 	var status := 200
+	var garbled := false
 
 
 class FakeAuth:
@@ -50,6 +51,8 @@ class FakeAuth:
 		if site.status != 200:
 			return GSResult.failure(GSError.from_http(site.status, ""))
 		assert(query["namespace"] == "shared")
+		if site.garbled:
+			return GSResult.success({"updated_at": 1})
 		var doc: Dictionary = site.documents.get(who, {})
 		return GSResult.success({"document": doc.duplicate(true), "updated_at": 1})
 
@@ -59,6 +62,14 @@ class FakeAuth:
 		await get_tree().process_frame
 		site.documents[who] = JSON.parse_string(JSON.stringify(body["document"]))
 		return GSResult.success({"updated_at": 2})
+
+
+## A marker file that is there and cannot be read.
+class UnreadableStore:
+	extends GSSettingsStoreMemory
+
+	func load_document(_namespace_id: StringName, _profile: StringName) -> GSResult:
+		return GSResult.fail(GSError.CODE_IO, "unreadable")
 
 
 ## One computer: its own store, clock, auth client and syncer.
@@ -280,7 +291,27 @@ func _test_failures() -> void:
 	site.status = 200
 	await m.sync.sync()
 	_check(_part(site, "ada", "settings/tmc_account").get("sensitivity") == 5.0, "nothing chosen meanwhile is lost")
+	m.now = 2000
+	m.manager.set_value(&"sensitivity", 6.0)
+	m.manager.flush()
+	site.garbled = true
+	var puts := m.auth.puts
+	await m.sync.sync()
+	_check(m.auth.puts == puts and _part(site, "ada", "settings/tmc_account").get("sensitivity") == 5.0,
+		"an answer without a document is not an empty one: nothing is written over it")
+	_check(m.sync._timer.time_left > 30.0, "and it is asked for again later")
+	site.garbled = false
+	await m.sync.sync()
+	_check(_part(site, "ada", "settings/tmc_account").get("sensitivity") == 6.0, "after which the choice goes up")
 	_retire(m)
+	var other := _machine(Site.new(), 1000)
+	other.manager.set_value(&"sensitivity", 4.0)
+	other.manager.flush()
+	other.sync.marker_store = UnreadableStore.new()
+	other.now = 2000
+	await _sign_in(other, "bob")
+	_check(other.auth.puts == 0, "with an unreadable owner marker, old choices are not given to whoever signs in")
+	_retire(other)
 
 
 func _test_switch_in_flight() -> void:
