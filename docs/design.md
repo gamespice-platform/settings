@@ -34,6 +34,17 @@ Why not simply "the account document wins": once a game has saved, both document
 
 **Files from before stamps.** A game copy with no stamps counts as never chosen (0) and an account value with none as `LEGACY_ACCOUNT_STAMP` (1), so on the first load the account document wins, as the design always intended, and the load marks the document dirty so the next save stamps both. The account document keeps its values flat so a build from before stamps still reads it (it looks each key up in its schema and ignores `_stamps`). That older build writes it back flat, and its values then lose to any stamped choice made since; that lasts only until every game ships this build.
 
+## The site account
+
+**Every game that saves its settings to a file synchronises them with the signed-in player's account, with no code of its own.** `GSSettingsManager.setup()` registers with the process's one syncer (`runtime/gs_settings_account_sync.gd`, service `gs_account_sync`), which reaches the site through whatever is published as `gs_auth_client` (GameSpice Auth 9 or later). `cloud_sync = false` turns it off.
+
+- **The files stay the truth.** A game loads and saves exactly as it does without an account; the syncer copies afterwards, 3 seconds after the last change. Signed out, offline, with an older GameSpice Auth or a site without the endpoint, nothing is requested or nothing is reported beyond a debug line. A refusal (4xx) is not repeated until the next sign-in; anything else is retried after a minute, doubling to fifteen.
+- **What travels:** `ACCOUNT` keys (section `settings/<shared_namespace>`) and `SERVER_CLAMPED` ones (section `settings/<app_namespace>`: the player's own choice, never the clamped value). `DEVICE` and `private` keys never do.
+- **One document for all games**, in the site's `shared` namespace, because the site gives a game only its own namespace and that one. A write replaces the whole document, so each one reads it first and keeps the sections and keys it does not know. Two machines writing in the same moment can still lose one change until the losing machine next synchronises.
+- **Newest choice wins per key**, by the same stamps as above.
+- **Two people on one machine:** the first account to sign in owns what was chosen as a guest. When another account signs in, everything stamped before that moment counts as unchosen, so its own document wins and the previous person's settings are never uploaded to it.
+- **Anything else a game keeps per player** can join with `provide(section, read, adopt)` and `touched()`; GameSpice Menu's remembered loadout does. It is for small choices: the document is capped at 60 KiB. Server-owned progress belongs to GameSpice Save.
+
 ## A server may clamp and may never read
 
 There is no read direction in this addon. Capping field of view is a legitimate competitive rule; asking a client for its bindings, its audio device or its resolution is a fingerprint that survives a new account and every ban a moderator issues. `apply_server_clamps` returns which keys it accepted and sends nothing back.
@@ -82,7 +93,7 @@ Text rather than a keycode because a settings document is written to disk, may b
 
 ## Deliberately not here
 
-- **An account store.** It is an HTTP client against somebody's backbone, and whose backbone it is, is not this addon's decision. `remote_store` takes any subclass.
+- **An HTTP client.** The syncer calls whatever is published as `gs_auth_client`; `remote_store` still takes any subclass.
 - **A settings screen.** GameSpice UI generates one from the `GSConfig`. Shipping a second would be two screens to keep in step.
 - **Key binding storage beyond a string.** GameSpice UI has the rebinder and the conflict detection; this stores what it produces.
-- **Cloud conflict resolution.** Two machines that both changed the same account setting while offline is a real problem and a bigger one than this; the manager's stamps make it newest-choice-wins per key, which is only as good as the two machines' clocks agree, and the addon says so rather than pretending to more.
+- **Cloud conflict resolution beyond the stamps.** Two machines that both changed the same account setting while offline is a real problem and a bigger one than this; the stamps make it newest-choice-wins per key, which is only as good as the two machines' clocks agree, and the addon says so rather than pretending to more.

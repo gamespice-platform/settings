@@ -3,10 +3,10 @@ extends RefCounted
 
 ## Where a settings document lives. Subclass to put it somewhere else.
 ##
-## Three implementations ship: [GSSettingsStoreMemory] for a suite,
-## [GSSettingsStoreFile] for a player's own machine, and nothing for an account —
-## because an account store is an HTTP client against somebody's backbone and this addon
-## does not get to decide whose. [GSSettingsManager.remote_store] takes any subclass.
+## Two implementations ship: [GSSettingsStoreMemory] for a suite and [GSSettingsStoreFile]
+## for a player's own machine. The player's site account is not a store: it is slow and may
+## be away, so runtime/gs_settings_account_sync.gd copies to and from it after the fact.
+## [GSSettingsManager.remote_store] takes any subclass.
 ##
 ## [b]A document is addressed by (namespace, profile).[/b] The namespace is the game, or a
 ## name several games deliberately share; the profile is the person. Both are part of the

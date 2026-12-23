@@ -40,6 +40,8 @@ extends Node
 ## that has been running for an hour does not write back the sensitivity another game
 ## changed ten minutes ago.
 
+const Synced := preload("gs_settings_synced.gd")
+
 const SERVICE := &"gs_settings"
 const CHANNEL := "settings"
 
@@ -102,6 +104,11 @@ signal saved(res: GSResult)
 ## Whether to write at all. Off makes the whole thing a session-local scratchpad.
 @export var persist: bool = true
 
+## Keep account and server-clamped choices in the signed-in player's account on the site.
+## Only for a manager that persists to this machine's own files; without a signed-in
+## GameSpice Auth client nothing is sent.
+@export var cloud_sync: bool = true
+
 @export var register_as_service: bool = true
 
 ## Where the document is stored. A [GSSettingsStoreFile] in nearly every deployment.
@@ -109,9 +116,8 @@ var local_store: GSSettingsStore = null
 
 ## Where account-scoped settings are stored, when they are not local.
 ##
-## Any [GSSettingsStore]. An HTTP-backed one against a backbone is the deployment that
-## makes settings follow a player between machines, and this addon deliberately does not
-## ship one — whose backbone it is, is not its decision.
+## Any [GSSettingsStore], for a game with an account store of its own. The site's is not
+## one: [member cloud_sync] carries it, beside the local document.
 var remote_store: GSSettingsStore = null
 
 ## A migration per version step. [code](document: Dictionary) -> Dictionary[/code].
@@ -138,6 +144,7 @@ var _dirty_since_ms := 0
 # save is a notice that disappears the moment the player presses Apply.
 var _restart_pending: Dictionary = {}
 var _loaded := false
+var _synced: RefCounted = null
 
 
 func setup() -> GSResult:
@@ -155,6 +162,7 @@ func setup() -> GSResult:
 	var loaded := load_now()
 	if register_as_service:
 		GSRegistry.register(SERVICE, self)
+	_synced = Synced.attach(self)
 	return loaded
 
 
@@ -230,7 +238,7 @@ func set_value(key: StringName, value: Variant, reason: StringName = &"user") ->
 		return GSResult.success(stored)
 
 	_values[key] = stored
-	if def.scope == GSSettingsDef.Scope.ACCOUNT:
+	if def.scope != GSSettingsDef.Scope.DEVICE:
 		_stamps[key] = _next_stamp(key)
 	_dirty = true
 	_dirty_since_ms = Time.get_ticks_msec()
@@ -257,8 +265,9 @@ func reset_all() -> void:
 	_values = schema.defaults()
 	# A reset is a choice like any other, and it has to beat the old value in the account
 	# document or the next load brings that value straight back.
-	for k in schema.keys_in_scope(GSSettingsDef.Scope.ACCOUNT):
-		_stamps[k] = _next_stamp(k)
+	for scope in [GSSettingsDef.Scope.ACCOUNT, GSSettingsDef.Scope.SERVER_CLAMPED]:
+		for k in schema.keys_in_scope(scope):
+			_stamps[k] = _next_stamp(k)
 	_dirty = true
 	_dirty_since_ms = Time.get_ticks_msec()
 	for k in _values.keys():
@@ -644,6 +653,35 @@ func release_clamps() -> void:
 ## set 110, a server capped them at 90, and when they leave the slider says 90 for ever.
 func chosen_value(key: StringName) -> Variant:
 	return _values.get(key, _default_of(key))
+
+
+## When the player chose [param key], in Unix milliseconds: 0 for a default nobody touched,
+## 1 for a choice saved before choices were stamped.
+func chosen_at(key: StringName) -> int:
+	var stamp := int(_stamps.get(key, 0))
+	if stamp == 0 and GSValue.differs(_values.get(key), _default_of(key)):
+		return LEGACY_ACCOUNT_STAMP
+	return stamp
+
+
+## Takes a choice the player made on another machine, with the time it was made. False when
+## nothing changed: an unknown key, a value this build refuses, or the one already held.
+func adopt_value(key: StringName, value: Variant, stamp: int) -> bool:
+	var def := schema.find(key) if schema != null else null
+	if def == null or def.private or def.scope == GSSettingsDef.Scope.DEVICE:
+		return false
+	var res := def.coerce(value)
+	if not res.ok or GSValue.same(_values.get(key), res.value):
+		return false
+	_values[key] = res.value
+	_stamps[key] = stamp
+	if not _dirty:
+		_dirty_since_ms = Time.get_ticks_msec()
+	_dirty = true
+	if def.requires_restart:
+		_restart_pending[key] = true
+	changed.emit(key, get_value(key), &"account")
+	return true
 
 
 func is_clamped(key: StringName) -> bool:

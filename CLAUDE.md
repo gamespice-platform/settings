@@ -26,13 +26,15 @@ Read the family [CLAUDE.md](../../CLAUDE.md) first; this file is only what is sp
 | `store/gs_settings_store_memory.gd` | `GSSettingsStoreMemory`: a suite's, and the fallback for a refused quota |
 | `store/gs_settings_scratch.gd` | `GSSettingsScratch`: a per-process scratch directory for a suite or a render (`use(tag)`, swept when its process is gone) |
 | `runtime/gs_settings_manager.gd` | `GSSettingsManager`: the node a game holds |
-| `examples/settings_selftest.tscn` | the suite |
+| `runtime/gs_settings_account_sync.gd` | the one syncer between this machine and the player's site account (`ensure`, `provide`, `touched`); path-based, no class_name |
+| `runtime/gs_settings_synced.gd` | what a manager gives the syncer: `ACCOUNT` and `SERVER_CLAMPED` keys, file-backed managers only |
+| `examples/settings_selftest.tscn`, `examples/account_sync_selftest.tscn` | the suites |
 
 Paths except `examples/` are in `addons/gs_settings/`.
 
 ## Running and testing
 
-The family's two steps ([family CLAUDE.md](../../CLAUDE.md#validating-anything)), then `timeout 120 godot --headless --path . res://examples/settings_selftest.tscn`. **Read the stderr even when it exits 0**: this is the addon that proved why ([history](docs/history.md#a-comparison-that-aborted-a-green-suite)).
+The family's two steps ([family CLAUDE.md](../../CLAUDE.md#validating-anything)), then `timeout 120 godot --headless --path . res://examples/settings_selftest.tscn` and `account_sync_selftest.tscn`. **Read the stderr even when it exits 0**: this is the addon that proved why ([history](docs/history.md#a-comparison-that-aborted-a-green-suite)).
 
 ## Rules that bite
 
@@ -42,6 +44,7 @@ The family's two steps ([family CLAUDE.md](../../CLAUDE.md#validating-anything))
 - Enums are stored by option name, never index. [design](docs/design.md#from_config-the-path-most-existing-code-wants)
 - `DEVICE` never syncs; `ACCOUNT` is a second document under `shared_namespace`; per key the newest stamped choice wins, on load and again before every save. A test of account precedence needs both games to have saved first. [design](docs/design.md#the-three-scopes)
 - Never strip the `stamps` section or the account document's `_stamps`, and keep account values flat (older builds read them that way). [design](docs/design.md#the-three-scopes)
+- The site account is a copy made afterwards, never a store to load from: nothing waits for it, `DEVICE` and `private` keys never go, and every write reads first and keeps unknown sections. [design](docs/design.md#the-site-account)
 - A server clamps and never reads; a clamp bounds `get_value` and never touches `chosen_value` or the saved document; `clamps_persist` stays false by default. [design](docs/design.md#a-server-may-clamp-and-may-never-read)
 - Unknown keys are kept, through `reset_all` too. [design](docs/design.md#unknown-keys-are-kept)
 - Coercion corrects; only an unknown enum option is refused. `_clamp_number` returns `Variant`. [design](docs/design.md#coercion)
@@ -50,4 +53,4 @@ The family's two steps ([family CLAUDE.md](../../CLAUDE.md#validating-anything))
 - A document records the default each value was saved under; a value still on it follows a moved default, and an older document uses `previous_defaults`, once. Never strip the `defaults` section or treat it as an unknown key. [design](docs/design.md#a-value-nobody-chose-follows-its-default)
 - A binding is opaque text, at most 32 characters, declared with `GSSettingsDef.binding()`. [design](docs/design.md#bindings-are-opaque-text)
 
-Deliberately not here: an account store, a settings screen, binding logic, cloud conflict resolution. [design](docs/design.md#deliberately-not-here)
+Deliberately not here: an HTTP client, a settings screen, binding logic, cloud conflict resolution. [design](docs/design.md#deliberately-not-here)
